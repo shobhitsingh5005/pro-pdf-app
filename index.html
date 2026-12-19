@@ -1,1 +1,174 @@
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProPDF Studio</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e293b">
+    <script>
+    ['npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'npm/jspdf@2.5.1/dist/jspdf.umd.min.js', 'npm/pdfjs-dist@2.7.570/build/pdf.min.js'].forEach(p => {
+      document.write('<scr' + 'ipt src="https://' + 'cdn.jsdelivr.net/' + p + '"></scr' + 'ipt>');
+    });
+    </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+    body { background: #f1f5f9; color: #0f172a; padding-bottom: 30px; }
+    header { background: #1e293b; color: #fff; padding: 18px; text-align: center; }
+    .badge { background: #10b981; font-size: 12px; padding: 3px 10px; border-radius: 12px; display: inline-block; margin-top: 5px; }
+    .box { max-width: 750px; margin: 18px auto; padding: 0 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .btn { background: #fff; border: 2px solid #cbd5e1; border-radius: 10px; padding: 12px 8px; text-align: center; cursor: pointer; font-weight: bold; font-size: 13px; }
+    .btn.active { border-color: #2563eb; background: #eff6ff; color: #2563eb; }
+    .card { background: #fff; border-radius: 14px; padding: 18px; border: 1px solid #cbd5e1; }
+    .drop { border: 2px dashed #94a3b8; border-radius: 10px; padding: 24px; text-align: center; background: #f8fafc; cursor: pointer; margin: 14px 0; font-weight: bold; }
+    input[type="file"] { display: none; }
+    #extraBox { margin-bottom: 12px; display: none; }
+    #extraBox input { width: 100%; padding: 10px; border: 1px solid #94a3b8; border-radius: 8px; margin-top: 4px; }
+    .go { width: 100%; background: #2563eb; color: #fff; border: none; padding: 14px; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    #msg { margin-top: 12px; padding: 10px; border-radius: 8px; text-align: center; font-weight: bold; display: none; }
+    #preview { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; justify-content: center; }
+    .pcard { border: 1px solid #cbd5e1; padding: 6px; border-radius: 8px; text-align: center; }
+    .pcard img { max-width: 110px; display: block; margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+<header>
+  <h2>ProPDF Studio</h2>
+  <span class="badge">● 100% Offline Ready</span>
+</header>
+<div class="box">
+  <div class="grid">
+    <div class="btn active" onclick="setMode('img2pdf', this)">🖼️ Image to PDF</div>
+    <div class="btn" onclick="setMode('merge', this)">📑 Merge PDF</div>
+    <div class="btn" onclick="setMode('split', this)">✂️ Split PDF</div>
+    <div class="btn" onclick="setMode('pdf2img', this)">📸 PDF to Image</div>
+    <div class="btn" onclick="setMode('protect', this)">🔒 Protect PDF</div>
+  </div>
+  <div class="card">
+    <h3 id="title">Image to PDF Converter</h3>
+    <div class="drop" onclick="document.getElementById('files').click()">
+      📁 Tap here to select files
+      <input type="file" id="files" multiple accept="image/*">
+    </div>
+    <div id="flist" style="font-size:13px; margin-bottom:10px;"></div>
+    <div id="extraBox">
+      <label id="elabel" style="font-size:13px; font-weight:bold;"></label>
+      <input type="text" id="einput">
+    </div>
+    <button class="go" onclick="runTool()">Convert & Download</button>
+    <div id="msg"></div>
+    <div id="preview"></div>
+  </div>
+</div>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
+  let mode = 'img2pdf', list = [];
+  const cfg = {
+    img2pdf: { t: "Image to PDF Converter", a: "image/*", m: true, x: false },
+    merge: { t: "Merge Multiple PDFs", a: "application/pdf", m: true, x: false },
+    split: { t: "Split PDF (e.g. 1,3 or 1-3)", a: "application/pdf", m: false, x: true, l: "Page Numbers:", p: "1-2", tp: "text" },
+    pdf2img: { t: "PDF to Image Converter", a: "application/pdf", m: false, x: false },
+    protect: { t: "Protect PDF with Password", a: "application/pdf", m: false, x: true, l: "Set Password:", p: "Password", tp: "password" }
+  };
+  function setMode(m, el) {
+    mode = m; list = [];
+    document.getElementById('flist').innerHTML = '';
+    document.getElementById('preview').innerHTML = '';
+    showMsg('', '');
+    document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    const c = cfg[m];
+    document.getElementById('title').innerText = c.t;
+    const f = document.getElementById('files');
+    f.value = ''; f.accept = c.a; f.multiple = c.m;
+    const xb = document.getElementById('extraBox');
+    if (c.x) {
+      xb.style.display = 'block';
+      document.getElementById('elabel').innerText = c.l;
+      const ei = document.getElementById('einput');
+      ei.placeholder = c.p; ei.type = c.tp; ei.value = '';
+    } else { xb.style.display = 'none'; }
+  }
+  document.getElementById('files').onchange = e => {
+    list = Array.from(e.target.files);
+    document.getElementById('flist').innerText = list.length ? 'Selected: ' + list.map(x => x.name).join(', ') : '';
+  };
+  function showMsg(t, bg) {
+    const m = document.getElementById('msg');
+    if (!t) { m.style.display = 'none'; return; }
+    m.innerText = t; m.style.background = bg; m.style.display = 'block';
+  }
+  function saveFile(blob, name) {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u);
+  }
+  async function runTool() {
+    if (!list.length) return showMsg('Select a file first!', '#fee2e2');
+    showMsg('Processing...', '#e0f2fe');
+    document.getElementById('preview').innerHTML = '';
+    try {
+      if (mode === 'img2pdf') {
+        const doc = new window.jspdf.jsPDF();
+        for (let i = 0; i < list.length; i++) {
+          const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(list[i]); });
+          const p = doc.getImageProperties(d), w = doc.internal.pageSize.getWidth(), h = (p.height * w) / p.width;
+          if (i > 0) doc.addPage();
+          doc.addImage(d, 'JPEG', 0, 0, w, h);
+        }
+        doc.save('ProPDF.pdf'); showMsg('✅ PDF Downloaded!', '#dcfce7');
+      } else if (mode === 'merge') {
+        if (list.length < 2) return showMsg('Select at least 2 PDFs!', '#fee2e2');
+        const mPdf = await PDFLib.PDFDocument.create();
+        for (const f of list) {
+          const p = await PDFLib.PDFDocument.load(await f.arrayBuffer());
+          (await mPdf.copyPages(p, p.getPageIndices())).forEach(pg => mPdf.addPage(pg));
+        }
+        saveFile(new Blob([await mPdf.save()], { type: 'application/pdf' }), 'Merged.pdf');
+        showMsg('✅ Merged PDF Downloaded!', '#dcfce7');
+      } else if (mode === 'split') {
+        const s = document.getElementById('einput').value.trim();
+        if (!s) return showMsg('Enter page numbers!', '#fee2e2');
+        const doc = await PDFLib.PDFDocument.load(await list[0].arrayBuffer()), max = doc.getPageCount(), nPdf = await PDFLib.PDFDocument.create(), pgs = new Set();
+        s.split(',').forEach(pt => {
+          if (pt.includes('-')) { const [a, b] = pt.split('-').map(Number); for (let i = a; i <= b; i++) if (i >= 1 && i <= max) pgs.add(i - 1); }
+          else { const n = Number(pt); if (n >= 1 && n <= max) pgs.add(n - 1); }
+        });
+        if (!pgs.size) return showMsg('Invalid pages!', '#fee2e2');
+        (await nPdf.copyPages(doc, Array.from(pgs))).forEach(pg => nPdf.addPage(pg));
+        saveFile(new Blob([await nPdf.save()], { type: 'application/pdf' }), 'Split.pdf');
+        showMsg('✅ Split PDF Downloaded!', '#dcfce7');
+      } else if (mode === 'protect') {
+        const pw = document.getElementById('einput').value;
+        if (!pw) return showMsg('Enter a password!', '#fee2e2');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://' + 'cdn.jsdelivr.net/' + 'npm/pdfjs-dist@2.7.570/build/pdf.worker.min.js';
+        const pdf = await pdfjsLib.getDocument({ data: await list[0].arrayBuffer() }).promise;
+        const doc = new window.jspdf.jsPDF({ encryption: { userPassword: pw, ownerPassword: pw, userPermissions: ['print', 'copy'] } });
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const pg = await pdf.getPage(i), vp = pg.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+          c.height = vp.height; c.width = vp.width;
+          await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+          if (i > 1) doc.addPage();
+          doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight());
+        }
+        doc.save('Protected.pdf');
+        showMsg('✅ Password Locked PDF Downloaded!', '#dcfce7');
+      } else if (mode === 'pdf2img') {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://' + 'cdn.jsdelivr.net/' + 'npm/pdfjs-dist@2.7.570/build/pdf.worker.min.js';
+        const pdf = await pdfjsLib.getDocument({ data: await list[0].arrayBuffer() }).promise, pv = document.getElementById('preview');
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const pg = await pdf.getPage(i), vp = pg.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+          c.height = vp.height; c.width = vp.width;
+          await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+          const u = c.toDataURL('image/png');
+          pv.innerHTML += `<div class="pcard"><img src="${u}"><a href="${u}" download="Page_${i}.png">⬇ Save Page ${i}</a></div>`;
+        }
+        showMsg(`✅ ${pdf.numPages} Page(s) Ready!`, '#dcfce7');
+      }
+    } catch (e) { showMsg('❌ Error processing file.', '#fee2e2'); }
+  }
+</script>
+</body>
+</html>
